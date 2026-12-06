@@ -195,9 +195,12 @@ function mountFinder(active) {
     ["papers", "复习卷", "papers.html?course=" + course],
     ["homework", "作业", "homework.html?course=" + course]
   ];
-  const links = items
-    .map(([id, label, href]) => '<a href="' + href + '"' + (id === active ? ' class="active"' : "") + ">" + label + "</a>")
-    .join("");
+  const archiveLink =
+    document.body.dataset.page === "chapter" ? '<a href="#chapter-archive">本章档案</a>' : "";
+  const links =
+    items
+      .map(([id, label, href]) => '<a href="' + href + '"' + (id === active ? ' class="active"' : "") + ">" + label + "</a>")
+      .join("") + archiveLink;
   document.body.insertAdjacentHTML(
     "beforeend",
     '<div class="finder"><div class="finder-panel" hidden><div class="finder-nav">' +
@@ -490,6 +493,29 @@ function extraKey(subjectId, chapterId) {
   return "notes-extra:" + subjectId + ":" + chapterId;
 }
 
+function wrongKey(subjectId, chapterId) {
+  return "notes-wrong:" + subjectId + ":" + chapterId;
+}
+
+function questionKey(subjectId, chapterId) {
+  return "notes-question:" + subjectId + ":" + chapterId;
+}
+
+function masteryKey(subjectId) {
+  return "notes-mastery:" + subjectId;
+}
+
+function storeLoadMap(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  } catch (err) {}
+  return {};
+}
+
+const MASTERY_LEVELS = ["未学习", "学习中", "已掌握", "需复习"];
+let redrawWrongList = function () {};
+
 function paperKey(id) {
   return "notes-papers:" + id;
 }
@@ -668,6 +694,8 @@ async function renderChapter() {
   let body;
   try {
     body = renderMarkdown(await loadNote(current.file));
+    if (subject.id === "net" || subject.id === "co") body = withChapterNav(body);
+    body = foldKnowledgePoints(body);
   } catch (err) {
     body = '<p class="empty">笔记没有读出来。' + fileHint() + "</p>";
   }
@@ -696,9 +724,15 @@ async function renderChapter() {
     cueRow +
     '<article class="article">' +
     body +
-    '</article><section class="extras"><h2>我的补充</h2><form class="point-form" id="extra-form"><textarea id="extra-text" rows="3" placeholder="补在这一章下面：例子、老师当场说的、自己的易错" required></textarea><button type="button" id="extra-add">添加到本章</button></form><div id="extra-list"></div><p class="notice">这些补充只存在这台浏览器里。要跟着网站走，再抄进对应的 Markdown 文件。</p></section>' +
+    '</article><section class="extras" id="chapter-archive"><h2>本章档案</h2><div class="archive"><div class="archive-tabs"><button type="button" class="active" data-arch="notes">笔记</button><button type="button" data-arch="wrong">错题</button><button type="button" data-arch="ask">疑问</button><button type="button" data-arch="mastery">掌握</button></div>' +
+    '<div class="archive-panel" data-panel="notes"><form class="point-form" id="extra-form"><textarea id="extra-text" rows="3" placeholder="补在这一章下面：例子、老师当场说的、自己的易错" required></textarea><button type="button" id="extra-add">添加到本章</button></form><div id="extra-list"></div></div>' +
+    '<div class="archive-panel" data-panel="wrong" hidden><div id="wrong-list"></div></div>' +
+    '<div class="archive-panel" data-panel="ask" hidden><form class="point-form" id="ask-form"><textarea id="ask-text" rows="3" placeholder="这一章还没想通的问题" required></textarea><button type="button" id="ask-add">记下疑问</button></form><div id="ask-list"></div></div>' +
+    '<div class="archive-panel" data-panel="mastery" hidden><p class="archive-lead">这一章目前的掌握程度</p><div class="mastery-row" id="mastery-row"></div></div></div>' +
+    '<p class="notice">这些记录只存在这台浏览器里，不会同步到 GitHub。要跟着网站走，再把笔记抄进对应的 Markdown 文件。</p></section>' +
     pager;
-  bindExtras(subject, current);
+  bindArchive(subject, current);
+  bindQuizzes(subject, current);
   shell("chapter");
 }
 
@@ -777,10 +811,130 @@ async function renderHomework() {
   shell("homework");
 }
 
-function bindExtras(subject, chapter) {
-  const key = extraKey(subject.id, chapter.id);
-  const draw = () => {
-    const notes = storeLoad(key);
+function withChapterNav(html) {
+  const links = [];
+  let n = 0;
+  const body = html.replace(/<h2>([\s\S]*?)<\/h2>/g, (all, inner) => {
+    n += 1;
+    const id = "sec-" + n;
+    const text = inner.replace(/<[^>]+>/g, "");
+    links.push('<a href="#' + id + '">' + text + "</a>");
+    return '<h2 id="' + id + '">' + inner + "</h2>";
+  });
+  if (links.length < 2) return html;
+  return '<nav class="chapter-toc">' + links.join("") + "</nav>" + body;
+}
+
+function foldKnowledgePoints(html) {
+  const wrap = document.createElement("div");
+  wrap.innerHTML = html;
+  const nodes = Array.from(wrap.childNodes);
+  const out = document.createElement("div");
+  let opened = false;
+  let i = 0;
+  while (i < nodes.length) {
+    const node = nodes[i];
+    if (node.nodeType === 1 && node.tagName === "H3") {
+      const details = document.createElement("details");
+      details.className = "kp";
+      if (!opened) {
+        details.open = true;
+        opened = true;
+      }
+      const summary = document.createElement("summary");
+      summary.innerHTML = node.innerHTML;
+      details.appendChild(summary);
+      i += 1;
+      while (i < nodes.length) {
+        const next = nodes[i];
+        if (next.nodeType === 1 && (next.tagName === "H2" || next.tagName === "H3")) break;
+        details.appendChild(next);
+        i += 1;
+      }
+      out.appendChild(details);
+      continue;
+    }
+    out.appendChild(node);
+    i += 1;
+  }
+  return out.innerHTML;
+}
+
+function recordWrong(subject, chapter, item) {
+  const key = wrongKey(subject.id, chapter.id);
+  const list = storeLoad(key);
+  if (!Array.isArray(list)) return;
+  if (list.some((row) => row && row.question === item.question)) return;
+  list.push({
+    id: "w-" + Date.now(),
+    question: item.question,
+    picked: item.picked,
+    answer: item.answer,
+    why: item.why,
+    at: Date.now()
+  });
+  storeSave(key, list);
+  redrawWrongList();
+}
+
+function bindQuizzes(subject, chapter) {
+  document.querySelectorAll("#app .quiz").forEach((card) => {
+    let picked = "";
+    const options = card.querySelectorAll(".quiz-opt");
+    options.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (card.classList.contains("quiz-done")) return;
+        picked = btn.getAttribute("data-opt") || "";
+        options.forEach((item) => item.classList.toggle("picked", item === btn));
+      });
+    });
+    card.querySelector(".quiz-submit").addEventListener("click", () => {
+      const result = card.querySelector(".quiz-result");
+      if (card.classList.contains("quiz-done")) return;
+      if (!picked) {
+        result.hidden = false;
+        result.className = "quiz-result";
+        result.textContent = "先选一个选项。";
+        return;
+      }
+      const answer = card.getAttribute("data-answer") || "";
+      const why = card.getAttribute("data-why") || "";
+      const question = card.getAttribute("data-question") || "";
+      const ok = picked === answer;
+      card.classList.add("quiz-done");
+      options.forEach((btn) => {
+        btn.disabled = true;
+        const key = btn.getAttribute("data-opt");
+        if (key === answer) btn.classList.add("right");
+        if (key === picked && !ok) btn.classList.add("wrong");
+      });
+      card.querySelector(".quiz-submit").disabled = true;
+      result.hidden = false;
+      result.className = "quiz-result " + (ok ? "ok" : "bad");
+      result.innerHTML = "<p>" + (ok ? "正确。" : "不正确。") + "正确答案是 " + esc(answer) + "。</p><p>" + esc(why) + "</p>";
+      if (!ok) recordWrong(subject, chapter, { question: question, picked: picked, answer: answer, why: why });
+    });
+  });
+}
+
+function bindArchive(subject, chapter) {
+  const notesKey = extraKey(subject.id, chapter.id);
+  const wrongsKey = wrongKey(subject.id, chapter.id);
+  const asksKey = questionKey(subject.id, chapter.id);
+  const tabs = document.querySelectorAll(".archive-tabs button");
+  const panels = document.querySelectorAll(".archive-panel");
+  tabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const name = btn.getAttribute("data-arch");
+      tabs.forEach((item) => item.classList.toggle("active", item === btn));
+      panels.forEach((panel) => {
+        panel.hidden = panel.getAttribute("data-panel") !== name;
+      });
+    });
+  });
+
+  const drawNotes = () => {
+    const notes = storeLoad(notesKey);
     const list = document.getElementById("extra-list");
     list.innerHTML = notes.length
       ? notes
@@ -793,24 +947,118 @@ function bindExtras(subject, chapter) {
               '">删除</button></div></article>'
           )
           .join("")
-      : '<p class="empty">这一章还没有你的补充。</p>';
+      : '<p class="empty">这一章还没有你的笔记。</p>';
     list.querySelectorAll("[data-extra]").forEach((btn) => {
       btn.addEventListener("click", () => {
         storeSave(
-          key,
-          storeLoad(key).filter((item) => item.id !== btn.getAttribute("data-extra"))
+          notesKey,
+          storeLoad(notesKey).filter((item) => item.id !== btn.getAttribute("data-extra"))
         );
-        draw();
+        drawNotes();
       });
     });
   };
-  draw();
+
+  const drawWrong = () => {
+    const notes = storeLoad(wrongsKey);
+    const list = document.getElementById("wrong-list");
+    if (!list) return;
+    list.innerHTML = notes.length
+      ? notes
+          .map(
+            (item) =>
+              '<article class="chapter-card point-card"><div class="text"><p>' +
+              esc(item.question) +
+              "</p><p>你的选择：" +
+              esc(item.picked) +
+              "</p><p>正确答案：" +
+              esc(item.answer) +
+              "</p><p>" +
+              esc(item.why || "") +
+              '</p><button type="button" data-wrong="' +
+              esc(item.id) +
+              '">删除</button></div></article>'
+          )
+          .join("")
+      : '<p class="empty">这一章还没有记下来的错题。</p>';
+    list.querySelectorAll("[data-wrong]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        storeSave(
+          wrongsKey,
+          storeLoad(wrongsKey).filter((item) => item.id !== btn.getAttribute("data-wrong"))
+        );
+        drawWrong();
+      });
+    });
+  };
+  redrawWrongList = drawWrong;
+
+  const drawAsks = () => {
+    const notes = storeLoad(asksKey);
+    const list = document.getElementById("ask-list");
+    list.innerHTML = notes.length
+      ? notes
+          .map(
+            (item) =>
+              '<article class="chapter-card point-card"><div class="text"><p>' +
+              esc(item.text) +
+              '</p><button type="button" data-ask="' +
+              esc(item.id) +
+              '">删除</button></div></article>'
+          )
+          .join("")
+      : '<p class="empty">这一章还没有疑问。</p>';
+    list.querySelectorAll("[data-ask]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        storeSave(
+          asksKey,
+          storeLoad(asksKey).filter((item) => item.id !== btn.getAttribute("data-ask"))
+        );
+        drawAsks();
+      });
+    });
+  };
+
+  const drawMastery = () => {
+    const map = storeLoadMap(masteryKey(subject.id));
+    const current = map[chapter.id] || "未学习";
+    document.getElementById("mastery-row").innerHTML = MASTERY_LEVELS.map(
+      (level) =>
+        '<button type="button" data-level="' +
+        esc(level) +
+        '"' +
+        (level === current ? ' class="active"' : "") +
+        ">" +
+        esc(level) +
+        "</button>"
+    ).join("");
+    document.querySelectorAll("#mastery-row button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = storeLoadMap(masteryKey(subject.id));
+        next[chapter.id] = btn.getAttribute("data-level");
+        storeSave(masteryKey(subject.id), next);
+        drawMastery();
+      });
+    });
+  };
+
+  drawNotes();
+  drawWrong();
+  drawAsks();
+  drawMastery();
   document.getElementById("extra-add").addEventListener("click", () => {
     const text = document.getElementById("extra-text").value.trim();
     if (!text) return;
-    storeSave(key, storeLoad(key).concat([{ id: "e-" + Date.now(), text }]));
+    storeSave(notesKey, storeLoad(notesKey).concat([{ id: "e-" + Date.now(), text }]));
     document.getElementById("extra-text").value = "";
-    draw();
+    drawNotes();
+  });
+  document.getElementById("ask-add").addEventListener("click", () => {
+    const text = document.getElementById("ask-text").value.trim();
+    if (!text) return;
+    storeSave(asksKey, storeLoad(asksKey).concat([{ id: "q-" + Date.now(), text }]));
+    document.getElementById("ask-text").value = "";
+    drawAsks();
   });
 }
 

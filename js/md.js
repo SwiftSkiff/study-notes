@@ -13,6 +13,72 @@ function inlineMarkdown(s) {
   return t;
 }
 
+function escapeAttr(s) {
+  return escapeHtml(s).replace(/"/g, "&quot;");
+}
+
+function parseQuizBlock(raw) {
+  const question = [];
+  const options = [];
+  let answer = "";
+  const why = [];
+  let inWhy = false;
+  raw.split("\n").forEach((line) => {
+    const text = line.trim();
+    if (!text) return;
+    if (inWhy) {
+      why.push(text);
+      return;
+    }
+    const whyLine = text.match(/^why:\s*(.*)$/i);
+    if (whyLine) {
+      inWhy = true;
+      if (whyLine[1]) why.push(whyLine[1]);
+      return;
+    }
+    const answerLine = text.match(/^answer:\s*(.*)$/i);
+    if (answerLine) {
+      const letter = answerLine[1].trim().match(/^([A-D])/i);
+      answer = letter ? letter[1].toUpperCase() : answerLine[1].trim();
+      return;
+    }
+    const option = text.match(/^([A-D])[\.．、]\s*(.*)$/);
+    if (option) {
+      options.push({ key: option[1].toUpperCase(), text: option[2] });
+      return;
+    }
+    question.push(text);
+  });
+  return { question: question.join(" "), options: options, answer: answer, why: why.join(" ") };
+}
+
+function renderQuizBlock(raw) {
+  const quiz = parseQuizBlock(raw);
+  const options = quiz.options
+    .map(
+      (opt) =>
+        '<button type="button" class="quiz-opt" data-opt="' +
+        escapeAttr(opt.key) +
+        '">' +
+        escapeHtml(opt.key + ". " + opt.text) +
+        "</button>"
+    )
+    .join("");
+  return (
+    '<div class="quiz" data-question="' +
+    escapeAttr(quiz.question) +
+    '" data-answer="' +
+    escapeAttr(quiz.answer) +
+    '" data-why="' +
+    escapeAttr(quiz.why) +
+    '"><p class="quiz-q">' +
+    escapeHtml(quiz.question) +
+    '</p><div class="quiz-options">' +
+    options +
+    '</div><button type="button" class="quiz-submit">提交</button><div class="quiz-result" hidden></div></div>'
+  );
+}
+
 function renderMarkdown(src) {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
   let html = "";
@@ -20,14 +86,16 @@ function renderMarkdown(src) {
   while (i < lines.length) {
     const line = lines[i];
     if (line.startsWith("```")) {
+      const lang = line.slice(3).trim().toLowerCase();
       const buf = [];
       i += 1;
       while (i < lines.length && !lines[i].startsWith("```")) {
-        buf.push(escapeHtml(lines[i]));
+        buf.push(lines[i]);
         i += 1;
       }
       i += 1;
-      html += "<pre><code>" + buf.join("\n") + "</code></pre>";
+      if (lang === "quiz") html += renderQuizBlock(buf.join("\n"));
+      else html += "<pre><code>" + buf.map(escapeHtml).join("\n") + "</code></pre>";
       continue;
     }
     if (line.startsWith("### ")) {
