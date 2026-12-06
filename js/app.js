@@ -694,7 +694,7 @@ async function renderChapter() {
   let body;
   try {
     body = renderMarkdown(await loadNote(current.file));
-    if (subject.id === "net" || subject.id === "co") body = withChapterNav(body);
+    if (subject.id === "net" || subject.id === "co" || subject.id === "dm") body = withChapterNav(body);
     body = foldKnowledgePoints(body);
   } catch (err) {
     body = '<p class="empty">笔记没有读出来。' + fileHint() + "</p>";

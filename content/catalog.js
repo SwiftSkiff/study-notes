@@ -148,6 +148,35 @@ const CATALOG = {
             { id: "net-1617a", title: "2016–2017-1 网络 A 卷", blurb: "填空 20，选择 15，缩略语、判断、简答、计算", file: "content/net/paper-1617a.md", original: "raw/net-1617a.pdf" },
             { id: "net-2017b", title: "2017 级网络 B 卷", blurb: "填空、选择、缩略语、判断、简答、分片和拥塞", file: "content/net/paper-2017b.md", original: "raw/net-2017b.pdf" }
           ]
+        },
+        {
+          id: "dm",
+          mark: "Dm",
+          art: "img/dm-card.jpg",
+          vision: "img/vision-geo.png",
+          title: "离散数学",
+          teacher: "期末参考卷",
+          summary: "笔记按离散数学这门课来写：命题、谓词、集合、关系、代数和图。老师原文目前只有这份期末参考卷，放在复习卷里。",
+          links: [],
+          groups: [
+            { title: "逻辑", ids: ["01", "02", "03"] },
+            { title: "集合与关系", ids: ["04", "05"] },
+            { title: "代数与图", ids: ["06", "07", "08"] }
+          ],
+          chapters: [
+            { id: "01", title: "命题与连接词", blurb: "命题、五个联结词，以及只有才怎么翻译", file: "content/dm/ch01.md" },
+            { id: "02", title: "等值演算与范式", blurb: "主析取范式里的极小项个数等于成真赋值个数", file: "content/dm/ch02.md" },
+            { id: "03", title: "谓词逻辑", blurb: "量词、否定，以及全称蕴含旁边的存在反例", file: "content/dm/ch03.md" },
+            { id: "04", title: "集合", blurb: "幂集和笛卡尔积，空集当元素时先分清层次", file: "content/dm/ch04.md" },
+            { id: "05", title: "关系", blurb: "等价、偏序、哈斯图，以及复合和关系矩阵", file: "content/dm/ch05.md" },
+            { id: "06", title: "代数系统与模运算", blurb: "在题目给定的运算下求逆元，加法模和乘法模不是一回事", file: "content/dm/ch06.md" },
+            { id: "07", title: "图的矩阵与连通", blurb: "邻接矩阵的幂数通路，再由可达矩阵判断强连通", file: "content/dm/ch07.md" },
+            { id: "08", title: "树、割集与前缀码", blurb: "树的边数、基本割集个数，以及哈夫曼前缀码", file: "content/dm/ch08.md" }
+          ],
+          homework: [],
+          papers: [
+            { id: "dm-final", title: "离散数学期末参考卷", blurb: "选择、填空、证明、求解、计算和解答", file: "content/dm/paper-final.md", original: "raw/dm-final.pdf" }
+          ]
         }
       ]
     }
