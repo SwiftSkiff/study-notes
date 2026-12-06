@@ -1144,10 +1144,11 @@ function renderPapers() {
       subject.id +
       '">复习卷</a><strong>' +
       esc(paper.title) +
-      '</strong></div></header><article class="article">' +
+      '</strong></div></header>' +
+      view +
+      '<article class="article">' +
       body +
-      "</article>" +
-      view;
+      "</article>";
     shell("papers");
   };
   if (paper.file) {
